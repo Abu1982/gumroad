@@ -304,7 +304,7 @@ module CapybaraAccessibleSelectors
                        Capybara.page.find(:disclosure, name, **find_options)
                      end
         block_executed = false
-        wrapped_block = proc { block_executed = true; block.call }
+        wrapped_block = proc { block.call; block_executed = true }
         Capybara.page.within(disclosure, &wrapped_block)
       rescue Selenium::WebDriver::Error::StaleElementReferenceError
         retry if !block_executed && attempts == 1
