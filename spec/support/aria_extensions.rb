@@ -265,10 +265,11 @@ Capybara.modify_selector(:disclosure_button) do
   describe_expression_filters
 end
 
-# Override select_disclosure/toggle_disclosure to rescue StaleElementReferenceError.
-# Without forceMount, Radix Popover unmounts content when closed. If a block action
-# closes the popover (e.g. clicking a PopoverClose item), the `within` scope element
-# becomes stale. We rescue this since the block action already completed successfully.
+# Override select_disclosure/toggle_disclosure to handle Radix Popover re-renders.
+# Without forceMount, Radix may re-render content after initial mount (for positioning),
+# invalidating the `within` scope reference. We retry once with a fresh reference.
+# On the second StaleElementReferenceError (from popover closing during the block),
+# the block action already completed, so we can safely continue.
 module CapybaraAccessibleSelectors
   module Actions
     def select_disclosure(name = nil, **find_options, &block)
@@ -276,15 +277,7 @@ module CapybaraAccessibleSelectors
       _toggle_disclosure_button(button, true)
 
       if block_given?
-        begin
-          if is_a?(Capybara::Node::Element) && name.nil?
-            Capybara.page.within(_locate_disclosure(name, **find_options), &block)
-          else
-            Capybara.page.within_disclosure(name, **find_options, &block)
-          end
-        rescue Selenium::WebDriver::Error::StaleElementReferenceError
-          nil
-        end
+        _run_in_disclosure(name, **find_options, &block)
       else
         _locate_disclosure(name, **find_options)
       end
@@ -294,19 +287,28 @@ module CapybaraAccessibleSelectors
       button = _locate_disclosure_button(name, **find_options)
       _toggle_disclosure_button(button, expand)
 
-      if block_given?
-        begin
-          if is_a?(Capybara::Node::Element) && name.nil?
-            Capybara.page.within(_locate_disclosure(name, **find_options), &block)
-          else
-            Capybara.page.within_disclosure(name, **find_options, &block)
-          end
-        rescue Selenium::WebDriver::Error::StaleElementReferenceError
-          nil
-        end
-      end
+      _run_in_disclosure(name, **find_options, &block) if block_given?
 
       button
+    end
+
+    private
+
+    def _run_in_disclosure(name, **find_options, &block)
+      attempts = 0
+      begin
+        attempts += 1
+        disclosure = if is_a?(Capybara::Node::Element) && name.nil?
+                       _locate_disclosure(name, **find_options)
+                     else
+                       Capybara.page.find(:disclosure, name, **find_options)
+                     end
+        block_executed = false
+        wrapped_block = proc { block_executed = true; block.call }
+        Capybara.page.within(disclosure, &wrapped_block)
+      rescue Selenium::WebDriver::Error::StaleElementReferenceError
+        retry if !block_executed && attempts == 1
+      end
     end
   end
 end
