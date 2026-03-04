@@ -265,6 +265,33 @@ Capybara.modify_selector(:disclosure_button) do
   describe_expression_filters
 end
 
+# Override select_disclosure to not use `within` scoping for the block form.
+# Without forceMount, Radix Popover unmounts content when closed, causing
+# StaleElementReferenceError when the block action closes the popover.
+module CapybaraAccessibleSelectors
+  module Actions
+    def select_disclosure(name = nil, **find_options, &block)
+      button = _locate_disclosure_button(name, **find_options)
+      _toggle_disclosure_button(button, true)
+
+      if block_given?
+        yield
+      else
+        _locate_disclosure(name, **find_options)
+      end
+    end
+
+    def toggle_disclosure(name = nil, expand: nil, **find_options, &block)
+      button = _locate_disclosure_button(name, **find_options)
+      _toggle_disclosure_button(button, expand)
+
+      yield if block_given?
+
+      button
+    end
+  end
+end
+
 module Capybara
   module Node
     module Actions
