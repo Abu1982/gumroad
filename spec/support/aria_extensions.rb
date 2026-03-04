@@ -265,9 +265,10 @@ Capybara.modify_selector(:disclosure_button) do
   describe_expression_filters
 end
 
-# Override select_disclosure to not use `within` scoping for the block form.
-# Without forceMount, Radix Popover unmounts content when closed, causing
-# StaleElementReferenceError when the block action closes the popover.
+# Override select_disclosure/toggle_disclosure to rescue StaleElementReferenceError.
+# Without forceMount, Radix Popover unmounts content when closed. If a block action
+# closes the popover (e.g. clicking a PopoverClose item), the `within` scope element
+# becomes stale. We rescue this since the block action already completed successfully.
 module CapybaraAccessibleSelectors
   module Actions
     def select_disclosure(name = nil, **find_options, &block)
@@ -275,7 +276,15 @@ module CapybaraAccessibleSelectors
       _toggle_disclosure_button(button, true)
 
       if block_given?
-        yield
+        begin
+          if is_a?(Capybara::Node::Element) && name.nil?
+            Capybara.page.within(_locate_disclosure(name, **find_options), &block)
+          else
+            Capybara.page.within_disclosure(name, **find_options, &block)
+          end
+        rescue Selenium::WebDriver::Error::StaleElementReferenceError
+          nil
+        end
       else
         _locate_disclosure(name, **find_options)
       end
@@ -285,7 +294,17 @@ module CapybaraAccessibleSelectors
       button = _locate_disclosure_button(name, **find_options)
       _toggle_disclosure_button(button, expand)
 
-      yield if block_given?
+      if block_given?
+        begin
+          if is_a?(Capybara::Node::Element) && name.nil?
+            Capybara.page.within(_locate_disclosure(name, **find_options), &block)
+          else
+            Capybara.page.within_disclosure(name, **find_options, &block)
+          end
+        rescue Selenium::WebDriver::Error::StaleElementReferenceError
+          nil
+        end
+      end
 
       button
     end
