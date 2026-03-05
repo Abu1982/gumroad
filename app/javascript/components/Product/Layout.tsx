@@ -340,12 +340,12 @@ const EditButton = ({ product }: { product: Product }) => {
   return (
     <div
       style={{
-        position: "absolute",
+        position: isDesktop ? "fixed" : "absolute",
         top: isDesktop ? "var(--spacer-3)" : "var(--spacer-4)",
         right: isDesktop ? undefined : "var(--spacer-4)",
         left: isDesktop ? "var(--spacer-3)" : undefined,
-        // Render above the product `article`
-        zIndex: "var(--z-index-overlay)",
+        // Render above the product information bar on desktop
+        zIndex: isDesktop ? "calc(var(--z-index-menubar) + 1)" : "var(--z-index-overlay)",
       }}
     >
       <WithTooltip tip="Edit product" position={isDesktop ? "right" : "left"}>
